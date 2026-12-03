@@ -1,0 +1,76 @@
+@startuml
+' =============================================================================
+' ER-диаграмма ИС «StyleFlow» (Интернет-магазин одежды) — Модуль 1
+' Нотация: Crow's Foot (Вороний коготь)
+' Рендер: https://www.plantuml.com/plantuml или https://kroki.io
+' =============================================================================
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam backgroundColor #FFFFFF
+skinparam entity {
+    BackgroundColor #F8FAFC
+    BorderColor #1E293B
+    HeaderBackgroundColor #1E293B
+    FontColor #0F172A
+    FontName Arial
+}
+
+entity "roles" as roles {
+    * **id** : INT UNSIGNED <<PK>>
+    --
+    * code : VARCHAR(32) <<UNIQUE>>
+    * name : VARCHAR(64)
+}
+
+entity "users" as users {
+    * **id** : INT UNSIGNED <<PK>>
+    --
+    * login : VARCHAR(64) <<UNIQUE>>
+    * password_hash : VARCHAR(255)
+    * full_name : VARCHAR(150)
+    * phone : VARCHAR(20)
+    * email : VARCHAR(150)
+    * role_id : INT UNSIGNED <<FK>>
+    * created_at : TIMESTAMP
+}
+
+entity "products" as products {
+    * **id** : INT UNSIGNED <<PK>>
+    --
+    * name : VARCHAR(150)
+    * category : VARCHAR(80)
+    * available_sizes : VARCHAR(32)
+    * price : DECIMAL(10,2)
+    description : TEXT
+}
+
+entity "statuses" as statuses {
+    * **id** : INT UNSIGNED <<PK>>
+    --
+    * code : VARCHAR(32) <<UNIQUE>>
+    * name : VARCHAR(64)
+}
+
+entity "orders" as orders {
+    * **id** : INT UNSIGNED <<PK>>
+    --
+    * user_id : INT UNSIGNED <<FK>>
+    * product_id : INT UNSIGNED <<FK>>
+    * status_id : INT UNSIGNED <<FK>>
+    * size : ENUM('S','M','L','XL')
+    * delivery_date : DATE
+    * payment_method : VARCHAR(40)
+    * total_price : DECIMAL(10,2)
+    * created_at : TIMESTAMP
+}
+
+' Связи (Crow's Foot)
+roles ||--o{ users : "имеет роль (1:N)"
+users ||--o{ orders : "оформляет (1:N)"
+products ||--o{ orders : "входит в заказ (1:N)"
+statuses ||--o{ orders : "определяет статус (1:N)"
+
+@enduml
