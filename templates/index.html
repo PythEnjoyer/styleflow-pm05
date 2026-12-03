@@ -1,35 +1,35 @@
 {% extends "base.html" %}
 {% block title %}Каталог одежды — StyleFlow{% endblock %}
+{% block meta_description %}Каталог современной одежды StyleFlow: худи, демисезонные куртки, джинсы и базовый трикотаж с доставкой к удобной дате.{% endblock %}
 
 {% block content %}
 <h1 class="sr-only">StyleFlow — Интернет-магазин современной одежды</h1>
 
-<!-- Интерактивный слайдер: 4 баннера, автопрокрутка 3 сек -->
 <section class="slider-section" aria-label="Акции и коллекции магазина">
     <div id="heroSlider" class="slider">
         <div class="slider-track">
             <div class="slide">
-                <img src="{{ url_for('static', filename='img/slide_1.svg') }}" width="1200" height="500" alt="Новая зимняя коллекция Urban StyleFlow 2026">
+                <img src="{{ url_for('static', filename='img/slide_1.svg') }}" width="1200" height="500" fetchpriority="high" alt="Новая зимняя коллекция Urban StyleFlow 2026">
             </div>
             <div class="slide">
-                <img src="{{ url_for('static', filename='img/slide_2.svg') }}" width="1200" height="500" alt="Базовый гардероб из 100% хлопка, размеры S — XL">
+                <img src="{{ url_for('static', filename='img/slide_2.svg') }}" width="1200" height="500" loading="lazy" alt="Базовый гардероб из 100% хлопка, размеры S — XL">
             </div>
             <div class="slide">
-                <img src="{{ url_for('static', filename='img/slide_3.svg') }}" width="1200" height="500" alt="Экспресс-доставка к удобной дате и отслеживание статуса заказа">
+                <img src="{{ url_for('static', filename='img/slide_3.svg') }}" width="1200" height="500" loading="lazy" alt="Экспресс-доставка к удобной дате и отслеживание статуса заказа">
             </div>
             <div class="slide">
-                <img src="{{ url_for('static', filename='img/slide_4.svg') }}" width="1200" height="500" alt="Скидки до 30% на верхнюю одежду для зарегистрированных покупателей">
+                <img src="{{ url_for('static', filename='img/slide_4.svg') }}" width="1200" height="500" loading="lazy" alt="Скидки до 30% на верхнюю одежду для зарегистрированных покупателей">
             </div>
         </div>
 
         <button type="button" class="slider-btn slider-btn-prev" aria-label="Предыдущий слайд">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="15 18 9 12 15 6"/>
             </svg>
         </button>
 
         <button type="button" class="slider-btn slider-btn-next" aria-label="Следующий слайд">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="9 18 15 12 9 6"/>
             </svg>
         </button>
@@ -43,7 +43,6 @@
     </div>
 </section>
 
-<!-- Преимущества сервиса -->
 <section class="features-strip" aria-label="Преимущества StyleFlow">
     <div class="feature-pill">
         <span class="feature-icon" aria-hidden="true">
@@ -82,7 +81,6 @@
     </div>
 </section>
 
-<!-- Каталог товаров -->
 <section aria-labelledby="catalogHeading">
     <div class="section-header">
         <h2 id="catalogHeading">Каталог одежды</h2>

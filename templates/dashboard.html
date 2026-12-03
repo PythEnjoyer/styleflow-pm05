@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Личный кабинет — StyleFlow{% endblock %}
+{% block meta_description %}Личный кабинет покупателя StyleFlow: оформление нового заказа одежды, просмотр статусов и истории доставки.{% endblock %}
 
 {% block content %}
 <section class="card">
     <h1>Личный кабинет</h1>
     <p class="subtitle">
         Здравствуйте, <strong>{{ current_user.full_name }}</strong> ({{ current_user.login }})!
-        Оформляйте заказы одежды и отслеживайте статус доставки в реальном времени.
+        Оформляйте заказы одежды и просматривайте полную историю статусов доставки.
     </p>
 </section>
 
@@ -29,10 +30,7 @@
                 <label for="product_id">Товар из каталога</label>
                 <select id="product_id" name="product_id" required>
                     {% for product in products %}
-                        <option
-                            value="{{ product.id }}"
-                            {% if selected_product_id == product.id %}selected{% endif %}
-                        >
+                        <option value="{{ product.id }}" {% if selected_product_id == product.id %}selected{% endif %}>
                             {{ product.name }} — {{ "%.0f"|format(product.price) }} ₽
                         </option>
                     {% endfor %}
@@ -50,14 +48,7 @@
 
             <div class="form-group">
                 <label for="delivery_date">Желаемая дата доставки</label>
-                <input
-                    type="date"
-                    id="delivery_date"
-                    name="delivery_date"
-                    min="{{ today_iso }}"
-                    value="{{ today_iso }}"
-                    required
-                >
+                <input type="date" id="delivery_date" name="delivery_date" min="{{ today_iso }}" value="{{ today_iso }}" required>
             </div>
 
             <div class="form-group">
@@ -92,6 +83,7 @@
                     <th>Оплата</th>
                     <th>Сумма</th>
                     <th>Статус</th>
+                    <th>Журнал</th>
                 </tr>
             </thead>
             <tbody>
@@ -107,6 +99,11 @@
                         <span class="status-badge status-{{ order.status_code }}">
                             {{ order.status_name }}
                         </span>
+                    </td>
+                    <td data-label="Журнал">
+                        <button type="button" class="btn btn-sm btn-ghost js-order-history" data-order-id="{{ order.id }}">
+                            История
+                        </button>
                     </td>
                 </tr>
                 {% endfor %}

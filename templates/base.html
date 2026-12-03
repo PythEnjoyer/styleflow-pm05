@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="{% block meta_description %}StyleFlow — информационная система интернет-магазина одежды: каталог, оформление заказов, отслеживание доставки и панель администратора.{% endblock %}">
     <title>{% block title %}StyleFlow — Интернет-магазин одежды{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.min.css') }}">
 </head>
 <body>
     <header class="site-header">
@@ -52,7 +53,6 @@
         </div>
     </header>
 
-    <!-- Всплывающие уведомления (Toast) -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
         <div class="toast-container" aria-live="polite" aria-atomic="true">
@@ -70,12 +70,23 @@
         {% block content %}{% endblock %}
     </main>
 
+    <!-- Модальное окно истории статусов заказа (Модуль 3) -->
+    <div id="historyModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle" hidden>
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h2 id="historyModalTitle">История статусов</h2>
+                <button type="button" id="historyModalClose" class="modal-close" aria-label="Закрыть окно">&times;</button>
+            </div>
+            <div id="historyModalBody" class="modal-body"></div>
+        </div>
+    </div>
+
     <footer class="site-footer">
         <div class="container">
-            &copy; 2026 StyleFlow — Информационная система «Интернет-магазин одежды» (ПМ.05, Модуль 2)
+            &copy; 2026 StyleFlow — Информационная система «Интернет-магазин одежды» (ПМ.05, Модули 1–3)
         </div>
     </footer>
 
-    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/app.min.js') }}" defer></script>
 </body>
 </html>

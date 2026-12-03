@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Панель администратора — StyleFlow{% endblock %}
+{% block meta_description %}Панель администратора ИС StyleFlow: управление заказами, фильтрация, поиск, пагинация и журнал аудита статусов.{% endblock %}
 
 {% block content %}
 <section class="card">
     <h1>Панель администратора</h1>
     <p class="subtitle">
-        Управление заказами интернет-магазина «StyleFlow»: фильтрация по статусам, поиск клиентов и обновление этапов доставки.
+        Управление заказами интернет-магазина «StyleFlow»: фильтрация по статусам, поиск клиентов, обновление этапов доставки и аудит изменений.
     </p>
 </section>
 
-<!-- Сводные счётчики статусов -->
 <section class="stats-grid" aria-label="Статистика заказов">
     <div class="stat-card">
         <div class="stat-label">Всего заказов</div>
@@ -29,17 +29,10 @@
         <span class="subtitle">Найдено: {{ total_filtered }}</span>
     </div>
 
-    <!-- Фильтрация и поиск -->
     <form method="get" action="{{ url_for('admin_panel') }}" class="filter-bar" aria-label="Фильтрация заказов">
         <div>
             <label for="searchInput">Поиск (ФИО, логин, телефон, товар)</label>
-            <input
-                type="search"
-                id="searchInput"
-                name="q"
-                value="{{ search_query }}"
-                placeholder="Например, Иванов или Худи..."
-            >
+            <input type="search" id="searchInput" name="q" value="{{ search_query }}" placeholder="Например, Иванов или Худи...">
         </div>
 
         <div>
@@ -71,7 +64,7 @@
                     <th>Доставка</th>
                     <th>Сумма</th>
                     <th>Статус</th>
-                    <th>Изменить статус</th>
+                    <th>Управление и журнал</th>
                 </tr>
             </thead>
             <tbody>
@@ -93,23 +86,24 @@
                         </span>
                     </td>
                     <td data-label="Управление">
-                        <form
-                            method="post"
-                            action="{{ url_for('admin_update_status', order_id=order.id) }}"
-                            class="inline-status-form"
-                        >
-                            <input type="hidden" name="return_status" value="{{ selected_status }}">
-                            <input type="hidden" name="return_q" value="{{ search_query }}">
-                            <input type="hidden" name="return_page" value="{{ page }}">
-                            <select name="status_id" aria-label="Новый статус заказа #{{ order.id }}">
-                                {% for st in statuses %}
-                                    <option value="{{ st.id }}" {% if st.id == order.status_id %}selected{% endif %}>
-                                        {{ st.name }}
-                                    </option>
-                                {% endfor %}
-                            </select>
-                            <button type="submit" class="btn btn-sm">Обновить</button>
-                        </form>
+                        <div class="actions-stack">
+                            <form method="post" action="{{ url_for('admin_update_status', order_id=order.id) }}" class="inline-status-form">
+                                <input type="hidden" name="return_status" value="{{ selected_status }}">
+                                <input type="hidden" name="return_q" value="{{ search_query }}">
+                                <input type="hidden" name="return_page" value="{{ page }}">
+                                <select name="status_id" aria-label="Новый статус заказа #{{ order.id }}">
+                                    {% for st in statuses %}
+                                        <option value="{{ st.id }}" {% if st.id == order.status_id %}selected{% endif %}>
+                                            {{ st.name }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-sm">Обновить</button>
+                            </form>
+                            <button type="button" class="btn btn-sm btn-ghost js-order-history" data-order-id="{{ order.id }}">
+                                История
+                            </button>
+                        </div>
                     </td>
                 </tr>
                 {% endfor %}
@@ -117,36 +111,23 @@
         </table>
     </div>
 
-    <!-- Пагинация -->
     <nav class="pagination" aria-label="Навигация по страницам заказов">
         <span class="pagination-info">
             Страница <strong>{{ page }}</strong> из <strong>{{ total_pages }}</strong> (показано {{ orders|length }} из {{ total_filtered }})
         </span>
         <div class="pagination-controls">
-            <a
-                href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=page - 1) }}"
-                class="page-btn {% if page <= 1 %}disabled{% endif %}"
-                aria-label="Предыдущая страница"
-            >
-                ← Назад
+            <a href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=page - 1) }}" class="page-btn {% if page <= 1 %}disabled{% endif %}" aria-label="Предыдущая страница">
+                &larr; Назад
             </a>
 
             {% for p in range(1, total_pages + 1) %}
-                <a
-                    href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=p) }}"
-                    class="page-btn {% if p == page %}active{% endif %}"
-                    {% if p == page %}aria-current="page"{% endif %}
-                >
+                <a href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=p) }}" class="page-btn {% if p == page %}active{% endif %}" {% if p == page %}aria-current="page"{% endif %}>
                     {{ p }}
                 </a>
             {% endfor %}
 
-            <a
-                href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=page + 1) }}"
-                class="page-btn {% if page >= total_pages %}disabled{% endif %}"
-                aria-label="Следующая страница"
-            >
-                Вперёд →
+            <a href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=page + 1) }}" class="page-btn {% if page >= total_pages %}disabled{% endif %}" aria-label="Следующая страница">
+                Вперёд &rarr;
             </a>
         </div>
     </nav>

@@ -388,3 +388,108 @@ function initLoginValidation() {
         }
     });
 }
+
+/* ----------------------------------------------------------------------------
+   6. Модуль 3: Модальное окно истории смены статусов (GET /api/orders/<id>/history)
+   ---------------------------------------------------------------------------- */
+document.addEventListener("DOMContentLoaded", () => {
+    initOrderHistoryModal();
+});
+
+function initOrderHistoryModal() {
+    const modal = document.getElementById("historyModal");
+    if (!modal) return;
+
+    const titleEl = document.getElementById("historyModalTitle");
+    const bodyEl = document.getElementById("historyModalBody");
+    const closeBtn = document.getElementById("historyModalClose");
+    let lastTriggerBtn = null;
+
+    const closeModal = () => {
+        modal.hidden = true;
+        document.body.style.overflow = "";
+        if (lastTriggerBtn) {
+            lastTriggerBtn.focus();
+            lastTriggerBtn = null;
+        }
+    };
+
+    const escapeHtml = (str) =>
+        String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+
+    const openHistory = async (orderId, triggerBtn) => {
+        lastTriggerBtn = triggerBtn;
+        modal.hidden = false;
+        document.body.style.overflow = "hidden";
+        titleEl.textContent = `История статусов заказа #${orderId}`;
+        bodyEl.innerHTML =
+            '<div class="loader-wrap"><div class="loader" aria-hidden="true"></div><span>Загрузка журнала изменений...</span></div>';
+        closeBtn.focus();
+
+        try {
+            const resp = await fetch(`/api/orders/${encodeURIComponent(orderId)}/history`);
+            const data = await resp.json();
+            if (!resp.ok) {
+                bodyEl.innerHTML = `<div class="alert alert-error">${escapeHtml(
+                    data.error || "Не удалось загрузить историю."
+                )}</div>`;
+                return;
+            }
+
+            if (!data.history || data.history.length === 0) {
+                bodyEl.innerHTML =
+                    '<p class="subtitle">Для этого заказа пока нет записей в журнале.</p>';
+                return;
+            }
+
+            const itemsHtml = data.history
+                .map(
+                    (entry) => `
+                    <li class="history-item">
+                        <div class="history-transition">
+                            <span>${escapeHtml(entry.old_status)}</span>
+                            <span aria-hidden="true">&rarr;</span>
+                            <span class="status-badge status-${escapeHtml(entry.new_status_code)}">
+                                ${escapeHtml(entry.new_status)}
+                            </span>
+                        </div>
+                        <div class="history-meta">
+                            Изменил: <strong>${escapeHtml(entry.changed_by_name)}</strong>
+                            (${escapeHtml(entry.changed_by_login)}) &bull; ${escapeHtml(entry.changed_at)}
+                        </div>
+                    </li>`
+                )
+                .join("");
+
+            bodyEl.innerHTML = `
+                <p class="subtitle">
+                    Товар: <strong>${escapeHtml(data.product_name)}</strong><br>
+                    Текущий статус: <strong>${escapeHtml(data.current_status)}</strong>
+                </p>
+                <ul class="history-list">${itemsHtml}</ul>
+            `;
+        } catch (err) {
+            bodyEl.innerHTML =
+                '<div class="alert alert-error">Ошибка сети при загрузке истории заказа.</div>';
+        }
+    };
+
+    document.querySelectorAll(".js-order-history").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const orderId = btn.getAttribute("data-order-id");
+            if (orderId) openHistory(orderId, btn);
+        });
+    });
+
+    closeBtn.addEventListener("click", closeModal);
+    modal.addEventListener("click", (event) => {
+        if (event.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !modal.hidden) closeModal();
+    });
+}
