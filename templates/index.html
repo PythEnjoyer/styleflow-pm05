@@ -2,27 +2,93 @@
 {% block title %}Каталог одежды — StyleFlow{% endblock %}
 
 {% block content %}
-<section class="hero">
-    <h1>StyleFlow — современная одежда с быстрой доставкой</h1>
-    <p>
-        Выбирайте базовые и сезонные модели из каталога, оформляйте заказ в личном кабинете
-        и отслеживайте статус доставки в реальном времени.
-    </p>
-    <div class="hero-actions">
-        {% if current_user %}
-            <a href="{{ url_for('dashboard') }}" class="btn">Перейти к заказам</a>
-            {% if current_user.role_code == 'admin' %}
-                <a href="{{ url_for('admin_panel') }}" class="btn btn-outline" style="color: #fff; border-color: #93c5fd;">Панель администратора</a>
-            {% endif %}
-        {% else %}
-            <a href="{{ url_for('register') }}" class="btn">Создать аккаунт</a>
-            <a href="{{ url_for('login') }}" class="btn btn-outline" style="color: #fff; border-color: #93c5fd;">Войти в систему</a>
-        {% endif %}
+<h1 class="sr-only">StyleFlow — Интернет-магазин современной одежды</h1>
+
+<!-- Интерактивный слайдер: 4 баннера, автопрокрутка 3 сек -->
+<section class="slider-section" aria-label="Акции и коллекции магазина">
+    <div id="heroSlider" class="slider">
+        <div class="slider-track">
+            <div class="slide">
+                <img src="{{ url_for('static', filename='img/slide_1.svg') }}" width="1200" height="500" alt="Новая зимняя коллекция Urban StyleFlow 2026">
+            </div>
+            <div class="slide">
+                <img src="{{ url_for('static', filename='img/slide_2.svg') }}" width="1200" height="500" alt="Базовый гардероб из 100% хлопка, размеры S — XL">
+            </div>
+            <div class="slide">
+                <img src="{{ url_for('static', filename='img/slide_3.svg') }}" width="1200" height="500" alt="Экспресс-доставка к удобной дате и отслеживание статуса заказа">
+            </div>
+            <div class="slide">
+                <img src="{{ url_for('static', filename='img/slide_4.svg') }}" width="1200" height="500" alt="Скидки до 30% на верхнюю одежду для зарегистрированных покупателей">
+            </div>
+        </div>
+
+        <button type="button" class="slider-btn slider-btn-prev" aria-label="Предыдущий слайд">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"/>
+            </svg>
+        </button>
+
+        <button type="button" class="slider-btn slider-btn-next" aria-label="Следующий слайд">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"/>
+            </svg>
+        </button>
+
+        <div class="slider-dots" role="tablist" aria-label="Переключение слайдов">
+            <button type="button" class="slider-dot active" aria-label="Слайд 1"></button>
+            <button type="button" class="slider-dot" aria-label="Слайд 2"></button>
+            <button type="button" class="slider-dot" aria-label="Слайд 3"></button>
+            <button type="button" class="slider-dot" aria-label="Слайд 4"></button>
+        </div>
     </div>
 </section>
 
-<section>
-    <h2>Каталог одежды</h2>
+<!-- Преимущества сервиса -->
+<section class="features-strip" aria-label="Преимущества StyleFlow">
+    <div class="feature-pill">
+        <span class="feature-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
+            </svg>
+        </span>
+        <div>
+            <strong>Доставка к дате</strong>
+            <span>Выбор удобного дня при оформлении</span>
+        </div>
+    </div>
+
+    <div class="feature-pill">
+        <span class="feature-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+        </span>
+        <div>
+            <strong>Гарантия качества</strong>
+            <span>Натуральный хлопок и мембрана</span>
+        </div>
+    </div>
+
+    <div class="feature-pill">
+        <span class="feature-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/>
+            </svg>
+        </span>
+        <div>
+            <strong>Удобная оплата</strong>
+            <span>Онлайн, картой курьеру или наличными</span>
+        </div>
+    </div>
+</section>
+
+<!-- Каталог товаров -->
+<section aria-labelledby="catalogHeading">
+    <div class="section-header">
+        <h2 id="catalogHeading">Каталог одежды</h2>
+        <span class="subtitle">Доступно моделей: {{ products|length }}</span>
+    </div>
+
     <div class="products-grid">
         {% for product in products %}
         <article class="product-card">
@@ -37,9 +103,9 @@
                     <small class="hint">Размеры: {{ product.available_sizes }}</small>
                 </div>
                 {% if current_user %}
-                    <a href="{{ url_for('dashboard') }}" class="btn btn-sm">Заказать</a>
+                    <a href="{{ url_for('dashboard', product_id=product.id) }}" class="btn btn-sm">Заказать</a>
                 {% else %}
-                    <a href="{{ url_for('login') }}" class="btn btn-sm">Войти и заказать</a>
+                    <a href="{{ url_for('login') }}" class="btn btn-sm">Купить</a>
                 {% endif %}
             </div>
         </article>

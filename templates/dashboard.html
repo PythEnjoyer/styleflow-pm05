@@ -6,7 +6,7 @@
     <h1>Личный кабинет</h1>
     <p class="subtitle">
         Здравствуйте, <strong>{{ current_user.full_name }}</strong> ({{ current_user.login }})!
-        Здесь вы можете оформить новый заказ одежды и отслеживать статус текущих заказов.
+        Оформляйте заказы одежды и отслеживайте статус доставки в реальном времени.
     </p>
 </section>
 
@@ -29,7 +29,10 @@
                 <label for="product_id">Товар из каталога</label>
                 <select id="product_id" name="product_id" required>
                     {% for product in products %}
-                        <option value="{{ product.id }}">
+                        <option
+                            value="{{ product.id }}"
+                            {% if selected_product_id == product.id %}selected{% endif %}
+                        >
                             {{ product.name }} — {{ "%.0f"|format(product.price) }} ₽
                         </option>
                     {% endfor %}
@@ -72,17 +75,21 @@
 </section>
 
 <section class="card">
-    <h2>Мои заказы</h2>
+    <div class="section-header">
+        <h2>Мои заказы</h2>
+        <span class="subtitle">Всего заказов: {{ orders|length }}</span>
+    </div>
+
     {% if orders %}
     <div class="table-wrap">
-        <table>
+        <table class="data-table">
             <thead>
                 <tr>
                     <th>#</th>
                     <th>Товар</th>
                     <th>Размер</th>
                     <th>Дата доставки</th>
-                    <th>Способ оплаты</th>
+                    <th>Оплата</th>
                     <th>Сумма</th>
                     <th>Статус</th>
                 </tr>
@@ -90,13 +97,13 @@
             <tbody>
                 {% for order in orders %}
                 <tr>
-                    <td>{{ order.id }}</td>
-                    <td>{{ order.product_name }}</td>
-                    <td>{{ order.size }}</td>
-                    <td>{{ order.delivery_date }}</td>
-                    <td>{{ order.payment_method }}</td>
-                    <td>{{ "%.0f"|format(order.total_price) }} ₽</td>
-                    <td>
+                    <td data-label="Заказ">#{{ order.id }}</td>
+                    <td data-label="Товар"><strong>{{ order.product_name }}</strong></td>
+                    <td data-label="Размер">{{ order.size }}</td>
+                    <td data-label="Дата доставки">{{ order.delivery_date }}</td>
+                    <td data-label="Оплата">{{ order.payment_method }}</td>
+                    <td data-label="Сумма"><strong>{{ "%.0f"|format(order.total_price) }} ₽</strong></td>
+                    <td data-label="Статус">
                         <span class="status-badge status-{{ order.status_code }}">
                             {{ order.status_name }}
                         </span>

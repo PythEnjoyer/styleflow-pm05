@@ -4,10 +4,10 @@
 {% block content %}
 <section class="card auth-card">
     <h1>Регистрация</h1>
-    <p class="subtitle">Все поля обязательны для заполнения.</p>
+    <p class="subtitle">Создайте личный кабинет, чтобы оформлять заказы и отслеживать доставку.</p>
 
     {% if errors %}
-    <div class="alert alert-error" role="alert">
+    <div class="alert alert-error mt-16" role="alert">
         <ul>
             {% for err in errors %}
                 <li>{{ err }}</li>
@@ -16,7 +16,7 @@
     </div>
     {% endif %}
 
-    <form method="post" action="{{ url_for('register') }}" novalidate>
+    <form id="registerForm" class="mt-16" method="post" action="{{ url_for('register') }}" novalidate>
         <div class="form-group">
             <label for="login">Логин</label>
             <input
@@ -25,9 +25,12 @@
                 name="login"
                 value="{{ form_data.login }}"
                 placeholder="Например, ivan2026"
+                autocomplete="username"
+                aria-describedby="loginFeedback"
                 required
             >
             <span class="hint">Латинские буквы и цифры, не менее 6 символов.</span>
+            <span id="loginFeedback" class="field-feedback" aria-live="polite"></span>
         </div>
 
         <div class="form-group">
@@ -37,9 +40,11 @@
                 id="password"
                 name="password"
                 placeholder="Минимум 8 символов"
+                autocomplete="new-password"
+                aria-describedby="passwordFeedback"
                 required
             >
-            <span class="hint">Не менее 8 символов. Хранится в зашифрованном виде.</span>
+            <span id="passwordFeedback" class="field-feedback" aria-live="polite"></span>
         </div>
 
         <div class="form-group">
@@ -50,8 +55,11 @@
                 name="full_name"
                 value="{{ form_data.full_name }}"
                 placeholder="Иванов Иван Иванович"
+                autocomplete="name"
+                aria-describedby="fullNameFeedback"
                 required
             >
+            <span id="fullNameFeedback" class="field-feedback" aria-live="polite"></span>
         </div>
 
         <div class="form-group">
@@ -62,9 +70,12 @@
                 name="phone"
                 value="{{ form_data.phone }}"
                 placeholder="8(999)123-45-67"
+                autocomplete="tel"
+                aria-describedby="phoneFeedback"
                 required
             >
-            <span class="hint">Строгий формат: 8(XXX)XXX-XX-XX</span>
+            <span class="hint">Формат: 8(XXX)XXX-XX-XX (подставляется автоматически).</span>
+            <span id="phoneFeedback" class="field-feedback" aria-live="polite"></span>
         </div>
 
         <div class="form-group">
@@ -75,11 +86,14 @@
                 name="email"
                 value="{{ form_data.email }}"
                 placeholder="client@example.com"
+                autocomplete="email"
+                aria-describedby="emailFeedback"
                 required
             >
+            <span id="emailFeedback" class="field-feedback" aria-live="polite"></span>
         </div>
 
-        <button type="submit" class="btn" style="width: 100%;">Зарегистрироваться</button>
+        <button type="submit" class="btn btn-full">Зарегистрироваться</button>
     </form>
 
     <p class="auth-footer">

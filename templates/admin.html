@@ -5,16 +5,62 @@
 <section class="card">
     <h1>Панель администратора</h1>
     <p class="subtitle">
-        Управление всеми заказами интернет-магазина «StyleFlow» и актуализация статусов доставки.
+        Управление заказами интернет-магазина «StyleFlow»: фильтрация по статусам, поиск клиентов и обновление этапов доставки.
     </p>
 </section>
 
+<!-- Сводные счётчики статусов -->
+<section class="stats-grid" aria-label="Статистика заказов">
+    <div class="stat-card">
+        <div class="stat-label">Всего заказов</div>
+        <div class="stat-value">{{ total_all }}</div>
+    </div>
+    {% for st in stats_rows %}
+    <div class="stat-card">
+        <div class="stat-label">{{ st.name }}</div>
+        <div class="stat-value">{{ st.cnt }}</div>
+    </div>
+    {% endfor %}
+</section>
+
 <section class="card">
-    <h2>Все заказы клиентов ({{ orders|length }})</h2>
+    <div class="section-header">
+        <h2>Заказы клиентов</h2>
+        <span class="subtitle">Найдено: {{ total_filtered }}</span>
+    </div>
+
+    <!-- Фильтрация и поиск -->
+    <form method="get" action="{{ url_for('admin_panel') }}" class="filter-bar" aria-label="Фильтрация заказов">
+        <div>
+            <label for="searchInput">Поиск (ФИО, логин, телефон, товар)</label>
+            <input
+                type="search"
+                id="searchInput"
+                name="q"
+                value="{{ search_query }}"
+                placeholder="Например, Иванов или Худи..."
+            >
+        </div>
+
+        <div>
+            <label for="statusFilter">Фильтр по статусу</label>
+            <select id="statusFilter" name="status">
+                <option value="all" {% if selected_status == 'all' %}selected{% endif %}>Все статусы</option>
+                {% for st in statuses %}
+                    <option value="{{ st.code }}" {% if selected_status == st.code %}selected{% endif %}>
+                        {{ st.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button type="submit" class="btn">Применить</button>
+        <a href="{{ url_for('admin_panel') }}" class="btn btn-secondary">Сбросить</a>
+    </form>
 
     {% if orders %}
     <div class="table-wrap">
-        <table>
+        <table class="data-table">
             <thead>
                 <tr>
                     <th>#</th>
@@ -22,39 +68,40 @@
                     <th>Телефон</th>
                     <th>Товар</th>
                     <th>Размер</th>
-                    <th>Дата доставки</th>
-                    <th>Оплата</th>
+                    <th>Доставка</th>
                     <th>Сумма</th>
-                    <th>Текущий статус</th>
+                    <th>Статус</th>
                     <th>Изменить статус</th>
                 </tr>
             </thead>
             <tbody>
                 {% for order in orders %}
                 <tr>
-                    <td>{{ order.id }}</td>
-                    <td>
+                    <td data-label="Заказ">#{{ order.id }}</td>
+                    <td data-label="Клиент">
                         <strong>{{ order.client_name }}</strong><br>
                         <small class="hint">{{ order.client_login }}</small>
                     </td>
-                    <td>{{ order.client_phone }}</td>
-                    <td>{{ order.product_name }}</td>
-                    <td>{{ order.size }}</td>
-                    <td>{{ order.delivery_date }}</td>
-                    <td>{{ order.payment_method }}</td>
-                    <td>{{ "%.0f"|format(order.total_price) }} ₽</td>
-                    <td>
+                    <td data-label="Телефон">{{ order.client_phone }}</td>
+                    <td data-label="Товар">{{ order.product_name }}</td>
+                    <td data-label="Размер">{{ order.size }}</td>
+                    <td data-label="Доставка">{{ order.delivery_date }}</td>
+                    <td data-label="Сумма"><strong>{{ "%.0f"|format(order.total_price) }} ₽</strong></td>
+                    <td data-label="Текущий статус">
                         <span class="status-badge status-{{ order.status_code }}">
                             {{ order.status_name }}
                         </span>
                     </td>
-                    <td>
+                    <td data-label="Управление">
                         <form
                             method="post"
                             action="{{ url_for('admin_update_status', order_id=order.id) }}"
                             class="inline-status-form"
                         >
-                            <select name="status_id" aria-label="Статус заказа #{{ order.id }}">
+                            <input type="hidden" name="return_status" value="{{ selected_status }}">
+                            <input type="hidden" name="return_q" value="{{ search_query }}">
+                            <input type="hidden" name="return_page" value="{{ page }}">
+                            <select name="status_id" aria-label="Новый статус заказа #{{ order.id }}">
                                 {% for st in statuses %}
                                     <option value="{{ st.id }}" {% if st.id == order.status_id %}selected{% endif %}>
                                         {{ st.name }}
@@ -69,8 +116,42 @@
             </tbody>
         </table>
     </div>
+
+    <!-- Пагинация -->
+    <nav class="pagination" aria-label="Навигация по страницам заказов">
+        <span class="pagination-info">
+            Страница <strong>{{ page }}</strong> из <strong>{{ total_pages }}</strong> (показано {{ orders|length }} из {{ total_filtered }})
+        </span>
+        <div class="pagination-controls">
+            <a
+                href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=page - 1) }}"
+                class="page-btn {% if page <= 1 %}disabled{% endif %}"
+                aria-label="Предыдущая страница"
+            >
+                ← Назад
+            </a>
+
+            {% for p in range(1, total_pages + 1) %}
+                <a
+                    href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=p) }}"
+                    class="page-btn {% if p == page %}active{% endif %}"
+                    {% if p == page %}aria-current="page"{% endif %}
+                >
+                    {{ p }}
+                </a>
+            {% endfor %}
+
+            <a
+                href="{{ url_for('admin_panel', status=selected_status, q=search_query, page=page + 1) }}"
+                class="page-btn {% if page >= total_pages %}disabled{% endif %}"
+                aria-label="Следующая страница"
+            >
+                Вперёд →
+            </a>
+        </div>
+    </nav>
     {% else %}
-        <p class="subtitle">В системе пока нет ни одного заказа.</p>
+        <p class="subtitle">По заданным параметрам фильтра заказы не найдены.</p>
     {% endif %}
 </section>
 {% endblock %}
