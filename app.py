@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Веб-приложение ИС «StyleFlow» (Интернет-магазин одежды) — Модуль 2 (Дизайн, адаптив, UX).
+Веб-приложение ИС «StyleFlow» (Интернет-магазин одежды) — Модуль 3 (Финал).
 
 Реализованный функционал:
-    - Все возможности Модуля 1 (БД SQLite, регистрация, вход, личный кабинет, админка).
-    - API-эндпоинт GET /api/check-login для проверки уникальности логина «на лету».
-    - Расширенная панель администратора: фильтрация по статусу, поиск по клиенту/товару,
-      пагинация (по 5 заказов на странице) и счетчики статусов.
-    - Предвыбор товара при переходе из каталога на страницу оформления заказа.
+    - Реляционная БД SQLite с таблицей аудита `request_log`, индексами и CHECK.
+    - Регистрация, авторизация, личный кабинет покупателя и панель администратора.
+    - Автоматическое журналирование создания заказов и каждой смены статуса.
+    - REST API:
+        * GET  /api/check-login
+        * GET  /api/orders (?status=...&from=...&to=...)
+        * POST /api/orders
+        * GET  /api/orders/<id>/history
+    - HTTP-кэширование статических ресурсов (Cache-Control) для оптимизации Lighthouse.
 """
 
 from datetime import date
@@ -40,18 +44,34 @@ DB_PATH = os.path.join(BASE_DIR, "styleflow.db")
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get(
-    "STYLEFLOW_SECRET_KEY", "styleflow-pm05-m2-secret-key-2026"
+    "STYLEFLOW_SECRET_KEY", "styleflow-pm05-m3-secret-key-2026"
 )
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 604800  # 7 дней для статики
 
-# Допустимые значения предметной области
 ALLOWED_SIZES = ("S", "M", "L", "XL")
 ALLOWED_PAYMENTS = ("Онлайн", "Карта при получении", "Наличные")
 ADMIN_PER_PAGE = 5
 
-# Регулярные выражения для валидации
 LOGIN_REGEX = re.compile(r"^[A-Za-z0-9]{6,}$")
 PHONE_REGEX = re.compile(r"^8\(\d{3}\)\d{3}-\d{2}-\d{2}$")
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+# =============================================================================
+# ОПТИМИЗАЦИЯ HTTP-ЗАГОЛОВКОВ (Cache-Control И БЕЗОПАСНОСТЬ)
+# =============================================================================
+
+
+@app.after_request
+def add_performance_and_security_headers(response):
+    """Добавляет заголовки кэширования для статики и базовые заголовки безопасности."""
+    if request.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "public, max-age=604800, immutable"
+    else:
+        response.headers.setdefault("Cache-Control", "no-store")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    return response
 
 
 # =============================================================================
@@ -78,7 +98,7 @@ def close_db(exception=None) -> None:
 
 
 def init_db() -> None:
-    """Создает таблицы БД и аккуратно дополняет демо-данные (не удаляя пользовательские)."""
+    """Создает таблицы, индексы, таблицу request_log и заполняет недостающие демо-данные."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
@@ -95,7 +115,7 @@ def init_db() -> None:
 
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                login TEXT NOT NULL UNIQUE,
+                login TEXT NOT NULL UNIQUE CHECK(length(login) >= 6),
                 password_hash TEXT NOT NULL,
                 full_name TEXT NOT NULL,
                 phone TEXT NOT NULL,
@@ -110,7 +130,7 @@ def init_db() -> None:
                 name TEXT NOT NULL,
                 category TEXT NOT NULL,
                 available_sizes TEXT NOT NULL DEFAULT 'S,M,L,XL',
-                price REAL NOT NULL,
+                price REAL NOT NULL CHECK(price > 0),
                 description TEXT
             );
 
@@ -125,27 +145,45 @@ def init_db() -> None:
                 user_id INTEGER NOT NULL,
                 product_id INTEGER NOT NULL,
                 status_id INTEGER NOT NULL DEFAULT 1,
-                size TEXT NOT NULL,
+                size TEXT NOT NULL CHECK(size IN ('S', 'M', 'L', 'XL')),
                 delivery_date TEXT NOT NULL,
-                payment_method TEXT NOT NULL,
-                total_price REAL NOT NULL,
+                payment_method TEXT NOT NULL CHECK(
+                    payment_method IN ('Онлайн', 'Карта при получении', 'Наличные')
+                ),
+                total_price REAL NOT NULL CHECK(total_price > 0),
                 created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
                 FOREIGN KEY (product_id) REFERENCES products(id),
                 FOREIGN KEY (status_id) REFERENCES statuses(id)
             );
+
+            CREATE TABLE IF NOT EXISTS request_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL,
+                old_status_id INTEGER NULL,
+                new_status_id INTEGER NOT NULL,
+                changed_by INTEGER NOT NULL,
+                changed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+                FOREIGN KEY (old_status_id) REFERENCES statuses(id),
+                FOREIGN KEY (new_status_id) REFERENCES statuses(id),
+                FOREIGN KEY (changed_by) REFERENCES users(id)
+            );
+
+            -- Индексы Модуля 3 для ускорения поиска, фильтрации и аудита
+            CREATE INDEX IF NOT EXISTS idx_users_login ON users(login);
+            CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+            CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status_id);
+            CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(user_id, created_at);
+            CREATE INDEX IF NOT EXISTS idx_request_log_order ON request_log(order_id, changed_at);
             """
         )
 
-        # Базовые справочники
+        # Справочники
         cur.executemany(
             "INSERT OR IGNORE INTO roles (id, code, name) VALUES (?, ?, ?)",
-            [
-                (1, "user", "Покупатель"),
-                (2, "admin", "Администратор"),
-            ],
+            [(1, "user", "Покупатель"), (2, "admin", "Администратор")],
         )
-
         cur.executemany(
             "INSERT OR IGNORE INTO statuses (id, code, name) VALUES (?, ?, ?)",
             [
@@ -215,7 +253,7 @@ def init_db() -> None:
                 ],
             )
 
-        # Демо-аккаунты (INSERT OR IGNORE сохраняет уже созданных пользователей)
+        # Демо-пользователи
         demo_users = [
             (
                 "user123",
@@ -251,10 +289,12 @@ def init_db() -> None:
             ),
         ]
         for login_val, pw_hash, full_name, phone, email, role_id in demo_users:
-            exists = cur.execute(
-                "SELECT id FROM users WHERE login = ?", (login_val,)
-            ).fetchone()
-            if exists is None:
+            if (
+                cur.execute(
+                    "SELECT id FROM users WHERE login = ?", (login_val,)
+                ).fetchone()
+                is None
+            ):
                 cur.execute(
                     """
                     INSERT INTO users (login, password_hash, full_name, phone, email, role_id)
@@ -263,9 +303,8 @@ def init_db() -> None:
                     (login_val, pw_hash, full_name, phone, email, role_id),
                 )
 
-        # Наполняем демо-заказами для наглядной работы фильтров и пагинации в Модуле 2
-        order_count = cur.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
-        if order_count < 9:
+        # Демо-заказы, если таблица пуста
+        if cur.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 0:
             u_map = {
                 row["login"]: row["id"]
                 for row in cur.execute("SELECT id, login FROM users").fetchall()
@@ -273,23 +312,6 @@ def init_db() -> None:
             u1 = u_map.get("user123", 1)
             u_anna = u_map.get("anna2026", u1)
             u_dmitry = u_map.get("dmitry99", u1)
-
-            extra_orders = [
-                (u_anna, 2, 1, "S", "2026-12-14", "Онлайн", 8990.00),
-                (u_anna, 5, 3, "M", "2026-12-11", "Карта при получении", 6290.00),
-                (u_dmitry, 6, 2, "XL", "2026-12-15", "Онлайн", 5190.00),
-                (u_dmitry, 1, 4, "L", "2026-12-02", "Наличные", 4590.00),
-                (u_anna, 4, 3, "S", "2026-12-09", "Онлайн", 1890.00),
-                (u1, 2, 2, "L", "2026-12-18", "Карта при получении", 8990.00),
-                (u_dmitry, 3, 1, "M", "2026-12-20", "Онлайн", 5490.00),
-                (u_anna, 6, 4, "M", "2026-12-03", "Наличные", 5190.00),
-            ]
-            if order_count == 0:
-                extra_orders = [
-                    (u1, 1, 1, "L", "2026-12-10", "Онлайн", 4590.00),
-                    (u1, 3, 2, "M", "2026-12-12", "Карта при получении", 5490.00),
-                    (u1, 4, 4, "L", "2026-12-01", "Наличные", 1890.00),
-                ] + extra_orders
 
             cur.executemany(
                 """
@@ -299,8 +321,54 @@ def init_db() -> None:
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                extra_orders,
+                [
+                    (u1, 1, 1, "L", "2026-12-10", "Онлайн", 4590.00),
+                    (u1, 3, 2, "M", "2026-12-12", "Карта при получении", 5490.00),
+                    (u1, 4, 4, "L", "2026-12-01", "Наличные", 1890.00),
+                    (u_anna, 2, 1, "S", "2026-12-14", "Онлайн", 8990.00),
+                    (u_anna, 5, 3, "M", "2026-12-11", "Карта при получении", 6290.00),
+                    (u_dmitry, 6, 2, "XL", "2026-12-15", "Онлайн", 5190.00),
+                    (u_dmitry, 1, 4, "L", "2026-12-02", "Наличные", 4590.00),
+                    (u_anna, 4, 3, "S", "2026-12-09", "Онлайн", 1890.00),
+                    (u1, 2, 2, "L", "2026-12-18", "Карта при получении", 8990.00),
+                    (u_dmitry, 3, 1, "M", "2026-12-20", "Онлайн", 5490.00),
+                    (u_anna, 6, 4, "M", "2026-12-03", "Наличные", 5190.00),
+                ],
             )
+
+        # Заполняем базовый журнал request_log для существующих заказов без истории
+        admin_row = cur.execute(
+            "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'admin' LIMIT 1"
+        ).fetchone()
+        admin_id = admin_row["id"] if admin_row else 1
+
+        orders_without_log = cur.execute(
+            """
+            SELECT o.id, o.user_id, o.status_id, o.created_at
+            FROM orders o
+            LEFT JOIN request_log rl ON rl.order_id = o.id
+            WHERE rl.id IS NULL
+            """
+        ).fetchall()
+
+        for ord_row in orders_without_log:
+            # 1) Запись о создании заказа (NULL -> Новый)
+            cur.execute(
+                """
+                INSERT INTO request_log (order_id, old_status_id, new_status_id, changed_by, changed_at)
+                VALUES (?, NULL, 1, ?, ?)
+                """,
+                (ord_row["id"], ord_row["user_id"], ord_row["created_at"]),
+            )
+            # 2) Если текущий статус уже отличается от «Новый», фиксируем переход администратором
+            if ord_row["status_id"] != 1:
+                cur.execute(
+                    """
+                    INSERT INTO request_log (order_id, old_status_id, new_status_id, changed_by)
+                    VALUES (?, 1, ?, ?)
+                    """,
+                    (ord_row["id"], ord_row["status_id"], admin_id),
+                )
 
         conn.commit()
     finally:
@@ -313,7 +381,7 @@ def init_db() -> None:
 
 
 def login_required(view_func):
-    """Ограничивает доступ к маршруту только для авторизованных пользователей."""
+    """Ограничивает доступ к HTML-маршруту только для авторизованных пользователей."""
 
     @wraps(view_func)
     def wrapped_view(*args, **kwargs):
@@ -326,7 +394,7 @@ def login_required(view_func):
 
 
 def admin_required(view_func):
-    """Ограничивает доступ к маршруту только для пользователей с ролью admin."""
+    """Ограничивает доступ к HTML-маршруту только для роли admin."""
 
     @wraps(view_func)
     def wrapped_view(*args, **kwargs):
@@ -343,7 +411,7 @@ def admin_required(view_func):
 
 @app.context_processor
 def inject_current_user():
-    """Передает информацию о текущем пользователе во все шаблоны."""
+    """Передает данные текущего пользователя во все шаблоны."""
     return {
         "current_user": {
             "id": session.get("user_id"),
@@ -357,18 +425,16 @@ def inject_current_user():
 
 
 # =============================================================================
-# API-МАРШРУТЫ МОДУЛЯ 2
+# REST API МАРШРУТЫ (МОДУЛИ 2 И 3)
 # =============================================================================
 
 
 @app.route("/api/check-login")
 def api_check_login():
-    """Проверка формата и уникальности логина «на лету» при регистрации."""
+    """Проверка формата и уникальности логина при регистрации."""
     login_val = request.args.get("login", "").strip()
     if not login_val:
-        return jsonify(
-            {"valid": False, "available": False, "message": "Введите логин."}
-        )
+        return jsonify({"valid": False, "available": False, "message": "Введите логин."})
     if not LOGIN_REGEX.match(login_val):
         return jsonify(
             {
@@ -390,7 +456,6 @@ def api_check_login():
                 "message": f"Логин «{login_val}» уже занят. Выберите другой.",
             }
         )
-
     return jsonify(
         {
             "valid": True,
@@ -400,8 +465,197 @@ def api_check_login():
     )
 
 
+@app.route("/api/orders", methods=["GET", "POST"])
+def api_orders():
+    """REST API для получения списка заказов с фильтрами и создания нового заказа."""
+    if "user_id" not in session:
+        return jsonify({"error": "Требуется авторизация."}), 401
+
+    db = get_db()
+
+    if request.method == "POST":
+        payload = request.get_json(silent=True) or {}
+        product_id = payload.get("product_id")
+        size_val = str(payload.get("size", "")).strip()
+        delivery_date_val = str(payload.get("delivery_date", "")).strip()
+        payment_val = str(payload.get("payment_method", "")).strip()
+
+        if not isinstance(product_id, int):
+            return jsonify({"error": "Укажите числовой идентификатор товара (product_id)."}), 400
+
+        product = db.execute(
+            "SELECT id, name, price FROM products WHERE id = ?", (product_id,)
+        ).fetchone()
+        if product is None:
+            return jsonify({"error": "Товар не найден в каталоге."}), 404
+
+        if size_val not in ALLOWED_SIZES:
+            return jsonify({"error": "Недопустимый размер (S, M, L, XL)."}), 400
+
+        try:
+            date.fromisoformat(delivery_date_val)
+        except ValueError:
+            return jsonify({"error": "Некорректная дата доставки (ожидается YYYY-MM-DD)."}), 400
+
+        if payment_val not in ALLOWED_PAYMENTS:
+            return jsonify({"error": "Некорректный способ оплаты."}), 400
+
+        try:
+            cur = db.execute(
+                """
+                INSERT INTO orders (
+                    user_id, product_id, status_id, size,
+                    delivery_date, payment_method, total_price
+                )
+                VALUES (?, ?, 1, ?, ?, ?, ?)
+                """,
+                (
+                    session["user_id"],
+                    product["id"],
+                    size_val,
+                    delivery_date_val,
+                    payment_val,
+                    product["price"],
+                ),
+            )
+            new_order_id = cur.lastrowid
+            db.execute(
+                """
+                INSERT INTO request_log (order_id, old_status_id, new_status_id, changed_by)
+                VALUES (?, NULL, 1, ?)
+                """,
+                (new_order_id, session["user_id"]),
+            )
+            db.commit()
+            return (
+                jsonify(
+                    {
+                        "id": new_order_id,
+                        "product_name": product["name"],
+                        "size": size_val,
+                        "delivery_date": delivery_date_val,
+                        "payment_method": payment_val,
+                        "total_price": product["price"],
+                        "status": "Новый",
+                    }
+                ),
+                201,
+            )
+        except sqlite3.Error as exc:
+            return jsonify({"error": f"Ошибка БД: {exc}"}), 500
+
+    # GET /api/orders?status=...&from=YYYY-MM-DD&to=YYYY-MM-DD
+    status_code = request.args.get("status", "").strip()
+    date_from = request.args.get("from", "").strip()
+    date_to = request.args.get("to", "").strip()
+
+    where_clauses = []
+    params = []
+
+    if session.get("role_code") != "admin":
+        where_clauses.append("o.user_id = ?")
+        params.append(session["user_id"])
+
+    if status_code and status_code != "all":
+        where_clauses.append("s.code = ?")
+        params.append(status_code)
+
+    if date_from:
+        where_clauses.append("o.delivery_date >= ?")
+        params.append(date_from)
+
+    if date_to:
+        where_clauses.append("o.delivery_date <= ?")
+        params.append(date_to)
+
+    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+    rows = db.execute(
+        f"""
+        SELECT
+            o.id,
+            u.full_name AS client_name,
+            u.login AS client_login,
+            p.name AS product_name,
+            o.size,
+            o.delivery_date,
+            o.payment_method,
+            o.total_price,
+            s.code AS status_code,
+            s.name AS status_name,
+            o.created_at
+        FROM orders o
+        JOIN users u ON u.id = o.user_id
+        JOIN products p ON p.id = o.product_id
+        JOIN statuses s ON s.id = o.status_id
+        {where_sql}
+        ORDER BY o.id DESC
+        """,
+        params,
+    ).fetchall()
+
+    return jsonify({"count": len(rows), "orders": [dict(r) for r in rows]})
+
+
+@app.route("/api/orders/<int:order_id>/history")
+def api_order_history(order_id: int):
+    """Возвращает журнал смены статусов (request_log) для выбранного заказа."""
+    if "user_id" not in session:
+        return jsonify({"error": "Требуется авторизация."}), 401
+
+    db = get_db()
+    order_row = db.execute(
+        """
+        SELECT o.id, o.user_id, p.name AS product_name, s.name AS current_status
+        FROM orders o
+        JOIN products p ON p.id = o.product_id
+        JOIN statuses s ON s.id = o.status_id
+        WHERE o.id = ?
+        """,
+        (order_id,),
+    ).fetchone()
+
+    if order_row is None:
+        return jsonify({"error": "Заказ не найден."}), 404
+
+    if (
+        session.get("role_code") != "admin"
+        and order_row["user_id"] != session["user_id"]
+    ):
+        return jsonify({"error": "Доступ к истории этого заказа запрещён."}), 403
+
+    history_rows = db.execute(
+        """
+        SELECT
+            rl.id,
+            COALESCE(s_old.name, 'Создание заказа') AS old_status,
+            s_new.name AS new_status,
+            s_new.code AS new_status_code,
+            u.full_name AS changed_by_name,
+            u.login AS changed_by_login,
+            rl.changed_at
+        FROM request_log rl
+        LEFT JOIN statuses s_old ON s_old.id = rl.old_status_id
+        JOIN statuses s_new ON s_new.id = rl.new_status_id
+        JOIN users u ON u.id = rl.changed_by
+        WHERE rl.order_id = ?
+        ORDER BY rl.id ASC
+        """,
+        (order_id,),
+    ).fetchall()
+
+    return jsonify(
+        {
+            "order_id": order_row["id"],
+            "product_name": order_row["product_name"],
+            "current_status": order_row["current_status"],
+            "history": [dict(r) for r in history_rows],
+        }
+    )
+
+
 # =============================================================================
-# ОСНОВНЫЕ МАРШРУТЫ ПРИЛОЖЕНИЯ
+# HTML-МАРШРУТЫ ПРИЛОЖЕНИЯ
 # =============================================================================
 
 
@@ -415,16 +669,11 @@ def index():
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    """Регистрация нового пользователя с клиентской и серверной валидацией."""
+    """Регистрация покупателя с клиентской и серверной валидацией."""
     if "user_id" in session:
         return redirect(url_for("dashboard"))
 
-    form_data = {
-        "login": "",
-        "full_name": "",
-        "phone": "",
-        "email": "",
-    }
+    form_data = {"login": "", "full_name": "", "phone": "", "email": ""}
     errors = []
 
     if request.method == "POST":
@@ -501,7 +750,7 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    """Страница авторизации по логину и паролю."""
+    """Авторизация по логину и паролю."""
     if "user_id" in session:
         if session.get("role_code") == "admin":
             return redirect(url_for("admin_panel"))
@@ -549,7 +798,7 @@ def login():
 
 @app.route("/logout")
 def logout():
-    """Завершение пользовательской сессии."""
+    """Завершение сессии пользователя."""
     session.clear()
     flash("Вы успешно вышли из учетной записи.", "success")
     return redirect(url_for("login"))
@@ -558,11 +807,10 @@ def logout():
 @app.route("/dashboard", methods=["GET", "POST"])
 @login_required
 def dashboard():
-    """Личный кабинет покупателя: оформление нового заказа и просмотр своих заказов."""
+    """Личный кабинет покупателя: создание заказов, просмотр таблицы и истории статусов."""
     db = get_db()
     products = db.execute("SELECT * FROM products ORDER BY id ASC").fetchall()
     errors = []
-
     selected_product_id = request.args.get("product_id", type=int)
 
     if request.method == "POST":
@@ -603,7 +851,7 @@ def dashboard():
                 ).fetchone()
                 status_id = new_status["id"] if new_status else 1
 
-                db.execute(
+                cur = db.execute(
                     """
                     INSERT INTO orders (
                         user_id, product_id, status_id, size,
@@ -621,8 +869,19 @@ def dashboard():
                         product["price"],
                     ),
                 )
+                new_order_id = cur.lastrowid
+                db.execute(
+                    """
+                    INSERT INTO request_log (order_id, old_status_id, new_status_id, changed_by)
+                    VALUES (?, NULL, ?, ?)
+                    """,
+                    (new_order_id, status_id, session["user_id"]),
+                )
                 db.commit()
-                flash("Заказ успешно оформлен и получил статус «Новый»!", "success")
+                flash(
+                    f"Заказ #{new_order_id} успешно оформлен со статусом «Новый»!",
+                    "success",
+                )
                 return redirect(url_for("dashboard"))
             except sqlite3.Error as exc:
                 errors.append(f"Не удалось создать заказ: {exc}")
@@ -663,7 +922,7 @@ def dashboard():
 @app.route("/admin")
 @admin_required
 def admin_panel():
-    """Панель администратора с фильтрацией по статусу, поиском и пагинацией."""
+    """Панель администратора с фильтрацией, поиском, пагинацией и историей статусов."""
     db = get_db()
     statuses = db.execute("SELECT * FROM statuses ORDER BY id ASC").fetchall()
 
@@ -673,7 +932,6 @@ def admin_panel():
     if page < 1:
         page = 1
 
-    # Динамический WHERE-блок для фильтрации и поиска
     where_clauses = []
     params = []
 
@@ -691,7 +949,6 @@ def admin_panel():
 
     where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
 
-    # Общее количество отфильтрованных записей
     total_filtered = db.execute(
         f"""
         SELECT COUNT(*)
@@ -709,7 +966,6 @@ def admin_panel():
         page = total_pages
     offset = (page - 1) * ADMIN_PER_PAGE
 
-    # Выборка текущей страницы
     orders_page = db.execute(
         f"""
         SELECT
@@ -737,7 +993,6 @@ def admin_panel():
         params + [ADMIN_PER_PAGE, offset],
     ).fetchall()
 
-    # Статистика по статусам для карточек сводки
     stats_rows = db.execute(
         """
         SELECT s.code, s.name, COUNT(o.id) AS cnt
@@ -766,7 +1021,7 @@ def admin_panel():
 @app.route("/admin/orders/<int:order_id>/status", methods=["POST"])
 @admin_required
 def admin_update_status(order_id: int):
-    """Обновление статуса выбранного заказа с сохранением параметров фильтра и страницы."""
+    """Обновляет статус заказа и фиксирует запись аудита в таблице request_log."""
     status_id_raw = request.form.get("status_id", "").strip()
     return_status = request.form.get("return_status", "all").strip()
     return_q = request.form.get("return_q", "").strip()
@@ -789,11 +1044,16 @@ def admin_update_status(order_id: int):
         "SELECT id, name FROM statuses WHERE id = ?", (int(status_id_raw),)
     ).fetchone()
     order_row = db.execute(
-        "SELECT id FROM orders WHERE id = ?", (order_id,)
+        "SELECT id, status_id FROM orders WHERE id = ?", (order_id,)
     ).fetchone()
 
     if status_row is None or order_row is None:
         flash("Заказ или статус не найден в базе данных.", "error")
+        return redirect(url_for("admin_panel", **redirect_kwargs))
+
+    old_status_id = order_row["status_id"]
+    if old_status_id == status_row["id"]:
+        flash(f"Заказ #{order_id} уже имеет статус «{status_row['name']}».", "success")
         return redirect(url_for("admin_panel", **redirect_kwargs))
 
     try:
@@ -801,9 +1061,16 @@ def admin_update_status(order_id: int):
             "UPDATE orders SET status_id = ? WHERE id = ?",
             (status_row["id"], order_id),
         )
+        db.execute(
+            """
+            INSERT INTO request_log (order_id, old_status_id, new_status_id, changed_by)
+            VALUES (?, ?, ?, ?)
+            """,
+            (order_id, old_status_id, status_row["id"], session["user_id"]),
+        )
         db.commit()
         flash(
-            f"Статус заказа #{order_id} успешно обновлен на «{status_row['name']}».",
+            f"Статус заказа #{order_id} обновлён на «{status_row['name']}» и записан в журнал.",
             "success",
         )
     except sqlite3.Error as exc:
@@ -812,7 +1079,6 @@ def admin_update_status(order_id: int):
     return redirect(url_for("admin_panel", **redirect_kwargs))
 
 
-# Инициализация БД при запуске
 init_db()
 
 if __name__ == "__main__":
