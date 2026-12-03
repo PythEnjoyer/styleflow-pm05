@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-label="Скидки до 30% на верхнюю одежду">
+  <defs>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#be185d"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="500" fill="url(#g4)"/>
+  <circle cx="965" cy="250" r="190" fill="#f472b6" fill-opacity="0.18"/>
+  <circle cx="965" cy="250" r="135" fill="#ffffff" fill-opacity="0.95"/>
+  <text x="965" y="242" text-anchor="middle" fill="#9d174d" font-family="Segoe UI, Arial, sans-serif" font-size="68" font-weight="900">-30%</text>
+  <text x="965" y="286" text-anchor="middle" fill="#312e81" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700">НА КУРТКИ И ДЕНИМ</text>
+  <rect x="80" y="88" width="245" height="38" rx="19" fill="#f472b6" fill-opacity="0.22" stroke="#f9a8d4" stroke-opacity="0.55"/>
+  <text x="202" y="113" text-anchor="middle" fill="#fce7f3" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="1.2">СПЕЦПРЕДЛОЖЕНИЕ</text>
+  <text x="80" y="210" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="800">Выгодный шопинг</text>
+  <text x="80" y="272" fill="#f9a8d4" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="800">для зарегистрированных</text>
+  <text x="80" y="330" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="22">Создайте личный кабинет за 1 минуту и отслеживайте заказы</text>
+  <rect x="80" y="372" width="240" height="52" rx="12" fill="#f472b6"/>
+  <text x="200" y="405" text-anchor="middle" fill="#0f172a" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="800">Регистрация →</text>
+</svg>
