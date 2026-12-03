@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Регистрация — StyleFlow{% endblock %}
+
+{% block content %}
+<section class="card auth-card">
+    <h1>Регистрация</h1>
+    <p class="subtitle">Все поля обязательны для заполнения.</p>
+
+    {% if errors %}
+    <div class="alert alert-error" role="alert">
+        <ul>
+            {% for err in errors %}
+                <li>{{ err }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('register') }}" novalidate>
+        <div class="form-group">
+            <label for="login">Логин</label>
+            <input
+                type="text"
+                id="login"
+                name="login"
+                value="{{ form_data.login }}"
+                placeholder="Например, ivan2026"
+                required
+            >
+            <span class="hint">Латинские буквы и цифры, не менее 6 символов.</span>
+        </div>
+
+        <div class="form-group">
+            <label for="password">Пароль</label>
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Минимум 8 символов"
+                required
+            >
+            <span class="hint">Не менее 8 символов. Хранится в зашифрованном виде.</span>
+        </div>
+
+        <div class="form-group">
+            <label for="full_name">ФИО</label>
+            <input
+                type="text"
+                id="full_name"
+                name="full_name"
+                value="{{ form_data.full_name }}"
+                placeholder="Иванов Иван Иванович"
+                required
+            >
+        </div>
+
+        <div class="form-group">
+            <label for="phone">Телефон</label>
+            <input
+                type="text"
+                id="phone"
+                name="phone"
+                value="{{ form_data.phone }}"
+                placeholder="8(999)123-45-67"
+                required
+            >
+            <span class="hint">Строгий формат: 8(XXX)XXX-XX-XX</span>
+        </div>
+
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input
+                type="email"
+                id="email"
+                name="email"
+                value="{{ form_data.email }}"
+                placeholder="client@example.com"
+                required
+            >
+        </div>
+
+        <button type="submit" class="btn" style="width: 100%;">Зарегистрироваться</button>
+    </form>
+
+    <p class="auth-footer">
+        Уже есть аккаунт? <a href="{{ url_for('login') }}">Войти в систему</a>
+    </p>
+</section>
+{% endblock %}

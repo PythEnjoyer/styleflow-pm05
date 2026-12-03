@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Личный кабинет — StyleFlow{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Личный кабинет</h1>
+    <p class="subtitle">
+        Здравствуйте, <strong>{{ current_user.full_name }}</strong> ({{ current_user.login }})!
+        Здесь вы можете оформить новый заказ одежды и отслеживать статус текущих заказов.
+    </p>
+</section>
+
+<section class="card">
+    <h2>Оформить новый заказ</h2>
+
+    {% if errors %}
+    <div class="alert alert-error" role="alert">
+        <ul>
+            {% for err in errors %}
+                <li>{{ err }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('dashboard') }}">
+        <div class="form-grid">
+            <div class="form-group">
+                <label for="product_id">Товар из каталога</label>
+                <select id="product_id" name="product_id" required>
+                    {% for product in products %}
+                        <option value="{{ product.id }}">
+                            {{ product.name }} — {{ "%.0f"|format(product.price) }} ₽
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="size">Размер</label>
+                <select id="size" name="size" required>
+                    {% for sz in sizes %}
+                        <option value="{{ sz }}">{{ sz }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="delivery_date">Желаемая дата доставки</label>
+                <input
+                    type="date"
+                    id="delivery_date"
+                    name="delivery_date"
+                    min="{{ today_iso }}"
+                    value="{{ today_iso }}"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="payment_method">Способ оплаты</label>
+                <select id="payment_method" name="payment_method" required>
+                    {% for pay in payments %}
+                        <option value="{{ pay }}">{{ pay }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <button type="submit" class="btn">Создать заказ</button>
+    </form>
+</section>
+
+<section class="card">
+    <h2>Мои заказы</h2>
+    {% if orders %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Товар</th>
+                    <th>Размер</th>
+                    <th>Дата доставки</th>
+                    <th>Способ оплаты</th>
+                    <th>Сумма</th>
+                    <th>Статус</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td>{{ order.id }}</td>
+                    <td>{{ order.product_name }}</td>
+                    <td>{{ order.size }}</td>
+                    <td>{{ order.delivery_date }}</td>
+                    <td>{{ order.payment_method }}</td>
+                    <td>{{ "%.0f"|format(order.total_price) }} ₽</td>
+                    <td>
+                        <span class="status-badge status-{{ order.status_code }}">
+                            {{ order.status_name }}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <p class="subtitle">У вас пока нет оформленных заказов. Создайте первый заказ выше.</p>
+    {% endif %}
+</section>
+{% endblock %}

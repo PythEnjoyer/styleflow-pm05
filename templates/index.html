@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Каталог одежды — StyleFlow{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <h1>StyleFlow — современная одежда с быстрой доставкой</h1>
+    <p>
+        Выбирайте базовые и сезонные модели из каталога, оформляйте заказ в личном кабинете
+        и отслеживайте статус доставки в реальном времени.
+    </p>
+    <div class="hero-actions">
+        {% if current_user %}
+            <a href="{{ url_for('dashboard') }}" class="btn">Перейти к заказам</a>
+            {% if current_user.role_code == 'admin' %}
+                <a href="{{ url_for('admin_panel') }}" class="btn btn-outline" style="color: #fff; border-color: #93c5fd;">Панель администратора</a>
+            {% endif %}
+        {% else %}
+            <a href="{{ url_for('register') }}" class="btn">Создать аккаунт</a>
+            <a href="{{ url_for('login') }}" class="btn btn-outline" style="color: #fff; border-color: #93c5fd;">Войти в систему</a>
+        {% endif %}
+    </div>
+</section>
+
+<section>
+    <h2>Каталог одежды</h2>
+    <div class="products-grid">
+        {% for product in products %}
+        <article class="product-card">
+            <div>
+                <span class="product-category">{{ product.category }}</span>
+                <h3 class="product-title">{{ product.name }}</h3>
+                <p class="product-desc">{{ product.description }}</p>
+            </div>
+            <div class="product-meta">
+                <div>
+                    <div class="product-price">{{ "%.0f"|format(product.price) }} ₽</div>
+                    <small class="hint">Размеры: {{ product.available_sizes }}</small>
+                </div>
+                {% if current_user %}
+                    <a href="{{ url_for('dashboard') }}" class="btn btn-sm">Заказать</a>
+                {% else %}
+                    <a href="{{ url_for('login') }}" class="btn btn-sm">Войти и заказать</a>
+                {% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

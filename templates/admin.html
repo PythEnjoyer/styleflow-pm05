@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Панель администратора — StyleFlow{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>Панель администратора</h1>
+    <p class="subtitle">
+        Управление всеми заказами интернет-магазина «StyleFlow» и актуализация статусов доставки.
+    </p>
+</section>
+
+<section class="card">
+    <h2>Все заказы клиентов ({{ orders|length }})</h2>
+
+    {% if orders %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Клиент</th>
+                    <th>Телефон</th>
+                    <th>Товар</th>
+                    <th>Размер</th>
+                    <th>Дата доставки</th>
+                    <th>Оплата</th>
+                    <th>Сумма</th>
+                    <th>Текущий статус</th>
+                    <th>Изменить статус</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td>{{ order.id }}</td>
+                    <td>
+                        <strong>{{ order.client_name }}</strong><br>
+                        <small class="hint">{{ order.client_login }}</small>
+                    </td>
+                    <td>{{ order.client_phone }}</td>
+                    <td>{{ order.product_name }}</td>
+                    <td>{{ order.size }}</td>
+                    <td>{{ order.delivery_date }}</td>
+                    <td>{{ order.payment_method }}</td>
+                    <td>{{ "%.0f"|format(order.total_price) }} ₽</td>
+                    <td>
+                        <span class="status-badge status-{{ order.status_code }}">
+                            {{ order.status_name }}
+                        </span>
+                    </td>
+                    <td>
+                        <form
+                            method="post"
+                            action="{{ url_for('admin_update_status', order_id=order.id) }}"
+                            class="inline-status-form"
+                        >
+                            <select name="status_id" aria-label="Статус заказа #{{ order.id }}">
+                                {% for st in statuses %}
+                                    <option value="{{ st.id }}" {% if st.id == order.status_id %}selected{% endif %}>
+                                        {{ st.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-sm">Обновить</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+        <p class="subtitle">В системе пока нет ни одного заказа.</p>
+    {% endif %}
+</section>
+{% endblock %}
