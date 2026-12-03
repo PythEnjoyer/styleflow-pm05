@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Веб-приложение ИС «StyleFlow» (Интернет-магазин одежды) — Модуль 1 (MVP).
+Веб-приложение ИС «StyleFlow» (Интернет-магазин одежды) — Модуль 2 (Дизайн, адаптив, UX).
 
 Реализованный функционал:
-    - Автоматическая инициализация SQLite БД и заполнение тестовыми данными.
-    - Регистрация пользователей с серверной валидацией и хэшированием паролей.
-    - Авторизация и управление пользовательской сессией (вход / выход).
-    - Личный кабинет покупателя: просмотр своих заказов и оформление нового заказа.
-    - Панель администратора: просмотр всех заказов клиентов и смена их статусов.
+    - Все возможности Модуля 1 (БД SQLite, регистрация, вход, личный кабинет, админка).
+    - API-эндпоинт GET /api/check-login для проверки уникальности логина «на лету».
+    - Расширенная панель администратора: фильтрация по статусу, поиск по клиенту/товару,
+      пагинация (по 5 заказов на странице) и счетчики статусов.
+    - Предвыбор товара при переходе из каталога на страницу оформления заказа.
 """
 
 from datetime import date
 from functools import wraps
+import math
 import os
 import re
 import sqlite3
@@ -21,6 +22,7 @@ from flask import (
     Flask,
     flash,
     g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -38,14 +40,15 @@ DB_PATH = os.path.join(BASE_DIR, "styleflow.db")
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get(
-    "STYLEFLOW_SECRET_KEY", "styleflow-pm05-m1-secret-key-2026"
+    "STYLEFLOW_SECRET_KEY", "styleflow-pm05-m2-secret-key-2026"
 )
 
-# Допустимые значения домена
+# Допустимые значения предметной области
 ALLOWED_SIZES = ("S", "M", "L", "XL")
 ALLOWED_PAYMENTS = ("Онлайн", "Карта при получении", "Наличные")
+ADMIN_PER_PAGE = 5
 
-# Регулярные выражения для серверной валидации
+# Регулярные выражения для валидации
 LOGIN_REGEX = re.compile(r"^[A-Za-z0-9]{6,}$")
 PHONE_REGEX = re.compile(r"^8\(\d{3}\)\d{3}-\d{2}-\d{2}$")
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
@@ -75,14 +78,13 @@ def close_db(exception=None) -> None:
 
 
 def init_db() -> None:
-    """Создает таблицы БД и заполняет их тестовыми данными при первом запуске."""
+    """Создает таблицы БД и аккуратно дополняет демо-данные (не удаляя пользовательские)."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA foreign_keys = ON;")
         cur = conn.cursor()
 
-        # Создание структуры таблиц (соответствует sql/schema.sql)
         cur.executescript(
             """
             CREATE TABLE IF NOT EXISTS roles (
@@ -135,29 +137,26 @@ def init_db() -> None:
             """
         )
 
-        # Заполнение ролей, если таблица пуста
-        if cur.execute("SELECT COUNT(*) FROM roles").fetchone()[0] == 0:
-            cur.executemany(
-                "INSERT INTO roles (id, code, name) VALUES (?, ?, ?)",
-                [
-                    (1, "user", "Покупатель"),
-                    (2, "admin", "Администратор"),
-                ],
-            )
+        # Базовые справочники
+        cur.executemany(
+            "INSERT OR IGNORE INTO roles (id, code, name) VALUES (?, ?, ?)",
+            [
+                (1, "user", "Покупатель"),
+                (2, "admin", "Администратор"),
+            ],
+        )
 
-        # Заполнение статусов заказа, если таблица пуста
-        if cur.execute("SELECT COUNT(*) FROM statuses").fetchone()[0] == 0:
-            cur.executemany(
-                "INSERT INTO statuses (id, code, name) VALUES (?, ?, ?)",
-                [
-                    (1, "new", "Новый"),
-                    (2, "processing", "В обработке"),
-                    (3, "shipped", "Отправлен"),
-                    (4, "completed", "Выполнен"),
-                ],
-            )
+        cur.executemany(
+            "INSERT OR IGNORE INTO statuses (id, code, name) VALUES (?, ?, ?)",
+            [
+                (1, "new", "Новый"),
+                (2, "processing", "В обработке"),
+                (3, "shipped", "Отправлен"),
+                (4, "completed", "Выполнен"),
+            ],
+        )
 
-        # Заполнение каталога одежды (6 товаров)
+        # Каталог одежды
         if cur.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
             cur.executemany(
                 """
@@ -216,37 +215,82 @@ def init_db() -> None:
                 ],
             )
 
-        # Создание тестовых пользователей (user123 и admin123)
-        if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-            cur.executemany(
-                """
-                INSERT INTO users (id, login, password_hash, full_name, phone, email, role_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                [
-                    (
-                        1,
-                        "user123",
-                        generate_password_hash("password123"),
-                        "Иванов Алексей Сергеевич",
-                        "8(916)555-12-34",
-                        "user123@styleflow.ru",
-                        1,
-                    ),
-                    (
-                        2,
-                        "admin123",
-                        generate_password_hash("admin12345"),
-                        "Петрова Мария Андреевна",
-                        "8(926)777-88-99",
-                        "admin@styleflow.ru",
-                        2,
-                    ),
-                ],
-            )
+        # Демо-аккаунты (INSERT OR IGNORE сохраняет уже созданных пользователей)
+        demo_users = [
+            (
+                "user123",
+                generate_password_hash("password123"),
+                "Иванов Алексей Сергеевич",
+                "8(916)555-12-34",
+                "user123@styleflow.ru",
+                1,
+            ),
+            (
+                "admin123",
+                generate_password_hash("admin12345"),
+                "Петрова Мария Андреевна",
+                "8(926)777-88-99",
+                "admin@styleflow.ru",
+                2,
+            ),
+            (
+                "anna2026",
+                generate_password_hash("password123"),
+                "Смирнова Анна Викторовна",
+                "8(903)412-55-18",
+                "anna@styleflow.ru",
+                1,
+            ),
+            (
+                "dmitry99",
+                generate_password_hash("password123"),
+                "Козлов Дмитрий Олегович",
+                "8(985)301-44-70",
+                "dmitry@styleflow.ru",
+                1,
+            ),
+        ]
+        for login_val, pw_hash, full_name, phone, email, role_id in demo_users:
+            exists = cur.execute(
+                "SELECT id FROM users WHERE login = ?", (login_val,)
+            ).fetchone()
+            if exists is None:
+                cur.execute(
+                    """
+                    INSERT INTO users (login, password_hash, full_name, phone, email, role_id)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (login_val, pw_hash, full_name, phone, email, role_id),
+                )
 
-        # Создание 3 тестовых заказов для наглядности
-        if cur.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 0:
+        # Наполняем демо-заказами для наглядной работы фильтров и пагинации в Модуле 2
+        order_count = cur.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+        if order_count < 9:
+            u_map = {
+                row["login"]: row["id"]
+                for row in cur.execute("SELECT id, login FROM users").fetchall()
+            }
+            u1 = u_map.get("user123", 1)
+            u_anna = u_map.get("anna2026", u1)
+            u_dmitry = u_map.get("dmitry99", u1)
+
+            extra_orders = [
+                (u_anna, 2, 1, "S", "2026-12-14", "Онлайн", 8990.00),
+                (u_anna, 5, 3, "M", "2026-12-11", "Карта при получении", 6290.00),
+                (u_dmitry, 6, 2, "XL", "2026-12-15", "Онлайн", 5190.00),
+                (u_dmitry, 1, 4, "L", "2026-12-02", "Наличные", 4590.00),
+                (u_anna, 4, 3, "S", "2026-12-09", "Онлайн", 1890.00),
+                (u1, 2, 2, "L", "2026-12-18", "Карта при получении", 8990.00),
+                (u_dmitry, 3, 1, "M", "2026-12-20", "Онлайн", 5490.00),
+                (u_anna, 6, 4, "M", "2026-12-03", "Наличные", 5190.00),
+            ]
+            if order_count == 0:
+                extra_orders = [
+                    (u1, 1, 1, "L", "2026-12-10", "Онлайн", 4590.00),
+                    (u1, 3, 2, "M", "2026-12-12", "Карта при получении", 5490.00),
+                    (u1, 4, 4, "L", "2026-12-01", "Наличные", 1890.00),
+                ] + extra_orders
+
             cur.executemany(
                 """
                 INSERT INTO orders (
@@ -255,11 +299,7 @@ def init_db() -> None:
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                [
-                    (1, 1, 1, "L", "2026-12-10", "Онлайн", 4590.00),
-                    (1, 3, 2, "M", "2026-12-12", "Карта при получении", 5490.00),
-                    (1, 4, 4, "L", "2026-12-01", "Наличные", 1890.00),
-                ],
+                extra_orders,
             )
 
         conn.commit()
@@ -268,7 +308,7 @@ def init_db() -> None:
 
 
 # =============================================================================
-# ВСПОМОГАТЕЛЬНЫЕ ДЕКОРАТОРЫ И КОНТЕКСТ ШАБЛОНОВ
+# ДЕКОРАТОРЫ И КОНТЕКСТ ШАБЛОНОВ
 # =============================================================================
 
 
@@ -303,7 +343,7 @@ def admin_required(view_func):
 
 @app.context_processor
 def inject_current_user():
-    """Передает информацию о текущем пользователе во все HTML-шаблоны."""
+    """Передает информацию о текущем пользователе во все шаблоны."""
     return {
         "current_user": {
             "id": session.get("user_id"),
@@ -317,13 +357,57 @@ def inject_current_user():
 
 
 # =============================================================================
-# МАРШРУТЫ ПРИЛОЖЕНИЯ
+# API-МАРШРУТЫ МОДУЛЯ 2
+# =============================================================================
+
+
+@app.route("/api/check-login")
+def api_check_login():
+    """Проверка формата и уникальности логина «на лету» при регистрации."""
+    login_val = request.args.get("login", "").strip()
+    if not login_val:
+        return jsonify(
+            {"valid": False, "available": False, "message": "Введите логин."}
+        )
+    if not LOGIN_REGEX.match(login_val):
+        return jsonify(
+            {
+                "valid": False,
+                "available": False,
+                "message": "Только латинские буквы и цифры, минимум 6 символов.",
+            }
+        )
+
+    db = get_db()
+    exists = db.execute(
+        "SELECT id FROM users WHERE LOWER(login) = LOWER(?)", (login_val,)
+    ).fetchone()
+    if exists is not None:
+        return jsonify(
+            {
+                "valid": True,
+                "available": False,
+                "message": f"Логин «{login_val}» уже занят. Выберите другой.",
+            }
+        )
+
+    return jsonify(
+        {
+            "valid": True,
+            "available": True,
+            "message": f"Логин «{login_val}» свободен и доступен для регистрации.",
+        }
+    )
+
+
+# =============================================================================
+# ОСНОВНЫЕ МАРШРУТЫ ПРИЛОЖЕНИЯ
 # =============================================================================
 
 
 @app.route("/")
 def index():
-    """Главная страница со списком популярных товаров каталога StyleFlow."""
+    """Главная страница со слайдером (4 баннера) и каталогом одежды."""
     db = get_db()
     products = db.execute("SELECT * FROM products ORDER BY id ASC").fetchall()
     return render_template("index.html", products=products)
@@ -331,7 +415,7 @@ def index():
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    """Страница регистрации нового покупателя с полной серверной валидацией."""
+    """Регистрация нового пользователя с клиентской и серверной валидацией."""
     if "user_id" in session:
         return redirect(url_for("dashboard"))
 
@@ -357,7 +441,6 @@ def register():
             "email": email_val,
         }
 
-        # Проверка обязательности и форматов полей
         if not LOGIN_REGEX.match(login_val):
             errors.append(
                 "Логин должен содержать только латинские буквы и цифры (минимум 6 символов)."
@@ -418,7 +501,7 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    """Страница авторизации пользователя по логину и паролю."""
+    """Страница авторизации по логину и паролю."""
     if "user_id" in session:
         if session.get("role_code") == "admin":
             return redirect(url_for("admin_panel"))
@@ -466,7 +549,7 @@ def login():
 
 @app.route("/logout")
 def logout():
-    """Завершение текущей сессии пользователя."""
+    """Завершение пользовательской сессии."""
     session.clear()
     flash("Вы успешно вышли из учетной записи.", "success")
     return redirect(url_for("login"))
@@ -475,10 +558,12 @@ def logout():
 @app.route("/dashboard", methods=["GET", "POST"])
 @login_required
 def dashboard():
-    """Рабочая страница покупателя: список своих заказов и создание нового заказа."""
+    """Личный кабинет покупателя: оформление нового заказа и просмотр своих заказов."""
     db = get_db()
     products = db.execute("SELECT * FROM products ORDER BY id ASC").fetchall()
     errors = []
+
+    selected_product_id = request.args.get("product_id", type=int)
 
     if request.method == "POST":
         product_id_raw = request.form.get("product_id", "").strip()
@@ -486,13 +571,13 @@ def dashboard():
         delivery_date_val = request.form.get("delivery_date", "").strip()
         payment_val = request.form.get("payment_method", "").strip()
 
-        # Валидация параметров заказа
         product = None
         if not product_id_raw.isdigit():
             errors.append("Выберите корректный товар из каталога.")
         else:
+            selected_product_id = int(product_id_raw)
             product = db.execute(
-                "SELECT id, price FROM products WHERE id = ?", (int(product_id_raw),)
+                "SELECT id, price FROM products WHERE id = ?", (selected_product_id,)
             ).fetchone()
             if product is None:
                 errors.append("Выбранный товар не найден в каталоге.")
@@ -542,7 +627,6 @@ def dashboard():
             except sqlite3.Error as exc:
                 errors.append(f"Не удалось создать заказ: {exc}")
 
-    # Получение списка заказов текущего пользователя
     my_orders = db.execute(
         """
         SELECT
@@ -572,17 +656,62 @@ def dashboard():
         payments=ALLOWED_PAYMENTS,
         errors=errors,
         today_iso=date.today().isoformat(),
+        selected_product_id=selected_product_id,
     )
 
 
 @app.route("/admin")
 @admin_required
 def admin_panel():
-    """Панель администратора: просмотр всех заказов и управление их статусами."""
+    """Панель администратора с фильтрацией по статусу, поиском и пагинацией."""
     db = get_db()
     statuses = db.execute("SELECT * FROM statuses ORDER BY id ASC").fetchall()
-    all_orders = db.execute(
-        """
+
+    selected_status = request.args.get("status", "all").strip()
+    search_query = request.args.get("q", "").strip()
+    page = request.args.get("page", 1, type=int)
+    if page < 1:
+        page = 1
+
+    # Динамический WHERE-блок для фильтрации и поиска
+    where_clauses = []
+    params = []
+
+    if selected_status and selected_status != "all":
+        where_clauses.append("s.code = ?")
+        params.append(selected_status)
+
+    if search_query:
+        like_pattern = f"%{search_query}%"
+        where_clauses.append(
+            "(LOWER(u.full_name) LIKE LOWER(?) OR LOWER(u.login) LIKE LOWER(?) "
+            "OR u.phone LIKE ? OR LOWER(p.name) LIKE LOWER(?))"
+        )
+        params.extend([like_pattern, like_pattern, like_pattern, like_pattern])
+
+    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+    # Общее количество отфильтрованных записей
+    total_filtered = db.execute(
+        f"""
+        SELECT COUNT(*)
+        FROM orders o
+        JOIN users u ON u.id = o.user_id
+        JOIN products p ON p.id = o.product_id
+        JOIN statuses s ON s.id = o.status_id
+        {where_sql}
+        """,
+        params,
+    ).fetchone()[0]
+
+    total_pages = max(1, math.ceil(total_filtered / ADMIN_PER_PAGE))
+    if page > total_pages:
+        page = total_pages
+    offset = (page - 1) * ADMIN_PER_PAGE
+
+    # Выборка текущей страницы
+    orders_page = db.execute(
+        f"""
         SELECT
             o.id,
             u.full_name AS client_name,
@@ -601,25 +730,59 @@ def admin_panel():
         JOIN users u ON u.id = o.user_id
         JOIN products p ON p.id = o.product_id
         JOIN statuses s ON s.id = o.status_id
+        {where_sql}
         ORDER BY o.id DESC
+        LIMIT ? OFFSET ?
+        """,
+        params + [ADMIN_PER_PAGE, offset],
+    ).fetchall()
+
+    # Статистика по статусам для карточек сводки
+    stats_rows = db.execute(
+        """
+        SELECT s.code, s.name, COUNT(o.id) AS cnt
+        FROM statuses s
+        LEFT JOIN orders o ON o.status_id = s.id
+        GROUP BY s.id, s.code, s.name
+        ORDER BY s.id ASC
         """
     ).fetchall()
+    total_all = sum(row["cnt"] for row in stats_rows)
 
     return render_template(
         "admin.html",
-        orders=all_orders,
+        orders=orders_page,
         statuses=statuses,
+        stats_rows=stats_rows,
+        total_all=total_all,
+        selected_status=selected_status,
+        search_query=search_query,
+        page=page,
+        total_pages=total_pages,
+        total_filtered=total_filtered,
     )
 
 
 @app.route("/admin/orders/<int:order_id>/status", methods=["POST"])
 @admin_required
 def admin_update_status(order_id: int):
-    """Обновление статуса выбранного заказа администратором."""
+    """Обновление статуса выбранного заказа с сохранением параметров фильтра и страницы."""
     status_id_raw = request.form.get("status_id", "").strip()
+    return_status = request.form.get("return_status", "all").strip()
+    return_q = request.form.get("return_q", "").strip()
+    return_page = request.form.get("return_page", "1").strip()
+
+    redirect_kwargs = {}
+    if return_status and return_status != "all":
+        redirect_kwargs["status"] = return_status
+    if return_q:
+        redirect_kwargs["q"] = return_q
+    if return_page.isdigit() and int(return_page) > 1:
+        redirect_kwargs["page"] = int(return_page)
+
     if not status_id_raw.isdigit():
         flash("Указан некорректный статус заказа.", "error")
-        return redirect(url_for("admin_panel"))
+        return redirect(url_for("admin_panel", **redirect_kwargs))
 
     db = get_db()
     status_row = db.execute(
@@ -631,7 +794,7 @@ def admin_update_status(order_id: int):
 
     if status_row is None or order_row is None:
         flash("Заказ или статус не найден в базе данных.", "error")
-        return redirect(url_for("admin_panel"))
+        return redirect(url_for("admin_panel", **redirect_kwargs))
 
     try:
         db.execute(
@@ -640,16 +803,16 @@ def admin_update_status(order_id: int):
         )
         db.commit()
         flash(
-            f"Статус заказа #{order_id} успешно изменен на «{status_row['name']}».",
+            f"Статус заказа #{order_id} успешно обновлен на «{status_row['name']}».",
             "success",
         )
     except sqlite3.Error as exc:
         flash(f"Ошибка при обновлении статуса: {exc}", "error")
 
-    return redirect(url_for("admin_panel"))
+    return redirect(url_for("admin_panel", **redirect_kwargs))
 
 
-# Инициализация БД при запуске приложения
+# Инициализация БД при запуске
 init_db()
 
 if __name__ == "__main__":
